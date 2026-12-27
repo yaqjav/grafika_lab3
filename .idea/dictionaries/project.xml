@@ -2,6 +2,11 @@
   <dictionary name="project">
     <words>
       <w>mainwindow</w>
+      <w>prsd</w>
+      <w>texvex</w>
+      <w>uivex</w>
+      <w>vervex</w>
+      <w>vrtx</w>
     </words>
   </dictionary>
 </component>
