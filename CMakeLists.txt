@@ -1,89 +1,93 @@
 cmake_minimum_required(VERSION 3.19)
-project(sdirstat LANGUAGES CXX)
+project(grafika_lab3 LANGUAGES CXX)
 
-find_package(Qt6 6.8 REQUIRED COMPONENTS Core Widgets Concurrent)
+find_package(Qt6 REQUIRED COMPONENTS Widgets OpenGL OpenGLWidgets)
+
+find_package(OpenGL REQUIRED)
+list(APPEND CMAKE_PREFIX_PATH "C:/libs/assimp")
+find_package(assimp REQUIRED)
 
 qt_standard_project_setup()
 
-qt_add_executable(sdirstat
+qt_add_executable(grafika_lab3
         WIN32 MACOSX_BUNDLE
         src/main.cpp
         src/ui/mainwindow.cpp
         src/ui/mainwindow.h
-        src/utils/size_tools.cpp
-        src/utils/size_tools.h
-        src/scanning/scanner.cpp
-        src/scanning/scanner.h
-        src/ui/app_menu_bar.cpp
-        src/ui/app_menu_bar.h
-        src/ui/app_status_bar.cpp
-        src/ui/app_status_bar.h
-        src/ui/dialogs/sourcedialog.cpp
-        src/ui/dialogs/sourcedialog.h
+        src/graphics/glwidget.cpp
+        src/graphics/glwidget.h
+        src/graphics/Mesh.cpp
+        src/graphics/Mesh.h
+        src/graphics/GraphStructs.h
+        src/graphics/Model.cpp
+        src/graphics/Model.h
 )
 
-target_compile_features(sdirstat PRIVATE cxx_std_17)
+target_compile_features(grafika_lab3 PRIVATE cxx_std_17)
 
-target_include_directories(sdirstat PRIVATE
+target_include_directories(grafika_lab3 PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/src"
 )
 
-target_compile_options(sdirstat PRIVATE
+target_compile_options(grafika_lab3 PRIVATE
         "$<$<COMPILE_LANG_AND_ID:CXX,MSVC>:/utf-8>"
 )
 
-qt_add_resources(sdirstat "app_images"
-        PREFIX "/"
-        FILES assets/sdirstat.png
-)
-
-target_link_libraries(sdirstat
+target_link_libraries(grafika_lab3
         PRIVATE
-        Qt::Core
-        Qt::Widgets
-        Qt::Concurrent
+        Qt6::Widgets
+        Qt6::OpenGL
+        Qt6::OpenGLWidgets
+        OpenGL::GL
+        OpenGL::GLU
+        assimp::assimp
 )
 
-install(TARGETS sdirstat
+add_custom_command(TARGET grafika_lab3 POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        $<TARGET_FILE:assimp::assimp>
+        $<TARGET_FILE_DIR:grafika_lab3>
+)
+
+# Kopiuje folder assets/ (c330.obj, c330.mtl i późniejsze tekstury) obok pliku .exe przy każdym buildzie
+add_custom_command(TARGET grafika_lab3 POST_BUILD
+        COMMAND "${CMAKE_COMMAND}" -E copy_directory
+        "${CMAKE_CURRENT_SOURCE_DIR}/assets"
+        "$<TARGET_FILE_DIR:grafika_lab3>/assets"
+        VERBATIM
+)
+
+install(TARGETS grafika_lab3
         BUNDLE DESTINATION .
         RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
         LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
 )
 
-if (WIN32)
-    target_link_libraries(sdirstat PRIVATE psapi)
-    enable_language(RC)
-    target_sources(sdirstat PRIVATE assets/sdirstat.rc)
-    target_include_directories(sdirstat PRIVATE
-            "${CMAKE_CURRENT_SOURCE_DIR}/assets"
-    )
-endif ()
-
 # Keep the executable runnable from CLion and directly from its build directory.
 if (WIN32)
-    get_filename_component(SDIRSTAT_COMPILER_BIN "${CMAKE_CXX_COMPILER}" DIRECTORY)
-    add_custom_command(TARGET sdirstat POST_BUILD
+    get_filename_component(grafika_lab3_COMPILER_BIN "${CMAKE_CXX_COMPILER}" DIRECTORY)
+    add_custom_command(TARGET grafika_lab3 POST_BUILD
             COMMAND "${CMAKE_COMMAND}" -E env
-                "PATH=${SDIRSTAT_COMPILER_BIN};$ENV{PATH}"
-                "$<TARGET_FILE:Qt6::windeployqt>"
-                --no-translations --compiler-runtime
-                "$<TARGET_FILE:sdirstat>"
+            "PATH=${grafika_lab3_COMPILER_BIN};$ENV{PATH}"
+            "$<TARGET_FILE:Qt6::windeployqt>"
+            --no-translations --compiler-runtime
+            "$<TARGET_FILE:grafika_lab3>"
             VERBATIM
     )
     if (MINGW)
-        add_custom_command(TARGET sdirstat POST_BUILD
+        add_custom_command(TARGET grafika_lab3 POST_BUILD
                 COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-                    "${SDIRSTAT_COMPILER_BIN}/libgcc_s_seh-1.dll"
-                    "${SDIRSTAT_COMPILER_BIN}/libstdc++-6.dll"
-                    "${SDIRSTAT_COMPILER_BIN}/libwinpthread-1.dll"
-                    "$<TARGET_FILE_DIR:sdirstat>"
+                "${grafika_lab3_COMPILER_BIN}/libgcc_s_seh-1.dll"
+                "${grafika_lab3_COMPILER_BIN}/libstdc++-6.dll"
+                "${grafika_lab3_COMPILER_BIN}/libwinpthread-1.dll"
+                "$<TARGET_FILE_DIR:grafika_lab3>"
                 VERBATIM
         )
     endif ()
 endif ()
 
 qt_generate_deploy_app_script(
-        TARGET sdirstat
+        TARGET grafika_lab3
         OUTPUT_SCRIPT deploy_script
         NO_UNSUPPORTED_PLATFORM_ERROR
 )
