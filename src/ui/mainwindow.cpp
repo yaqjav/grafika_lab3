@@ -1,126 +1,27 @@
 #include "mainwindow.h"
-#include "utils/size_tools.h"
+#include "../graphics/glwidget.h"
 
-#include <QDebug>
-#include <QDir>
-#include <QFileDialog>
-#include <QMessageBox>
-#include <QtConcurrentRun>
+#include <QStatusBar>
 
-#include "dialogs/sourcedialog.h"
-
+/**
+ * @brief Buduje glowne okno, wstawia scene OpenGL i pasek z opisem sterowania.
+ *
+ * Scena jest widgetem centralnym, wiec zajmuje cale okno. Fokus dajemy jej od razu, zeby klawisze dzialaly bez
+ * klikniecia w srodek.
+ *
+ * @param parent okno rodzic, nullptr bo to okno glowne
+ */
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
 {
-    setWindowTitle("SDirStat");
+    setWindowTitle("Grafika Komputerowa - 183848");
     resize(1000, 650);
-
-    appMenuBar = new AppMenuBar(this);
-    setMenuBar(appMenuBar);
-    appStatusBar = new AppStatusBar(this);
-    setStatusBar(appStatusBar);
-
-    connect(appMenuBar, &AppMenuBar::chooseDiskRequested,
-                this, &MainWindow::chooseDisk);
-    connect(appMenuBar, &AppMenuBar::chooseFolderRequested,
-            this, &MainWindow::chooseFolder);
-    connect(appMenuBar, &AppMenuBar::cancelScanRequested,
-            this, &MainWindow::cancelScanning);
-    connect(appMenuBar, &AppMenuBar::exitRequested,
-            this, &MainWindow::closeApplication);
-
-    scanWatcher = new QFutureWatcher<ScanResult>(this);
-    connect(scanWatcher, &QFutureWatcher<ScanResult>::finished,
-            this, &MainWindow::onScanFinished);
-}
-
-MainWindow::~MainWindow() = default;
-
-void MainWindow::closeEvent(QCloseEvent* event)
-{
-    if (scanWatcher->isRunning())
-    {
-        QMessageBox::StandardButton reply = QMessageBox::question(
-            this,
-            "SDirStat",
-            "Skanowanie jest w toku, czy chcesz je przerwać?",
-            QMessageBox::Yes | QMessageBox::No
+    auto* scene = new GLWidget(this);
+    setCentralWidget(scene); // rozciaga scene na calosc dostepnej przestrzeni okna
+    scene->setFocus(); // przekazuje focus klawiatury do sceny by wasd dzialalo bez klikania w srodek okna
+    statusBar()->showMessage(
+        "LPM: kamera X/Z | SPM: kamera Y | PPM: obrot kamery | Scroll: zoom | F3: debug | G: siatka | Home: reset"
         );
-        if (reply == QMessageBox::Yes)
-        {
-            scanWatcher->cancel();
-            QMainWindow::closeEvent(event);
-        }
-        else
-            event->ignore();
-    }
 }
 
-void MainWindow::closeApplication()
-{
-    close();
-}
-
-void MainWindow::chooseDisk()
-{
-    SourceDialog dialog(this);
-    dialog.exec();
-}
-
-void MainWindow::chooseFolder()
-{
-    if (scanWatcher->isRunning()) return;
-
-    selectedFolder = QFileDialog::getExistingDirectory(this, tr("Wybierz folder skanowania"),
-                                                       QDir::homePath(),
-                                                       QFileDialog::ShowDirsOnly
-                                                       | QFileDialog::DontResolveSymlinks);
-
-    if (selectedFolder.isEmpty())
-    {
-        return;
-    }
-    else
-    {
-        appStatusBar->setFolderPath(selectedFolder);
-        scanWatcher->setFuture(
-            QtConcurrent::run(scanFolder, selectedFolder)
-        );
-    }
-}
-
-void MainWindow::cancelScanning()
-{
-    if (scanWatcher->isRunning())
-    {
-        scanWatcher->cancel();
-        QMessageBox::warning(
-            this,
-            "SDirStat",
-            "Zatrzymano skanowanie!"
-        );
-    }
-    else
-    {
-        QMessageBox::information(
-            this,
-            "SDirStat",
-            "Skanowanie nie jest w toku!"
-        );
-    }
-}
-
-void MainWindow::onScanFinished()
-{
-    if (scanWatcher->isCanceled()) return;
-    const ScanResult result = scanWatcher->result();
-    qDebug() << "path: " << selectedFolder << " :: size: " << getSizeWithUnit(result.totalBytes) << " :: amount: " <<
-        result.fileCount << "\n";
-}
-
-#ifndef QT_NO_CONTEXTMENU
-void MainWindow::contextMenuEvent(QContextMenuEvent* event)
-{
-    // Obsługa menu pod prawym przyciskiem myszy.
-    // Na obecnym etapie zostawiamy ją pustą.
-}
-#endif
+MainWindow::~MainWindow() = default; /* generuje standardowy destruktor ktory zniszczy pola klasy i wywola destruktor
+                                     klasy bazowej z której dziedziczy MainWindow */

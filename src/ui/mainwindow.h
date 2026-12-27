@@ -1,40 +1,17 @@
-#ifndef MAINWINDOW_H
-#define MAINWINDOW_H
+#pragma once /* zapobiega ponownej definicji (redefinition error) gdy np. glwidget importuje scene.h ktore w srodku ma
+include glwidget */
 
-#include <QCloseEvent>
-#include <QFutureWatcher>
 #include <QMainWindow>
-#include <QString>
 
-#include "app_menu_bar.h"
-#include "app_status_bar.h"
-#include "scanning/scanner.h"
-
+/**
+ * @brief Glowne okno aplikacji, trzyma scene OpenGL i pasek statusu.
+ */
 class MainWindow : public QMainWindow
 {
-    Q_OBJECT
-
+    Q_OBJECT // makro Qt
 public:
-    explicit MainWindow(QWidget* parent = nullptr);
-    ~MainWindow() override;
-
-protected:
-#ifndef QT_NO_CONTEXTMENU
-    void contextMenuEvent(QContextMenuEvent* event) override;
-#endif
-    void closeEvent(QCloseEvent* event) override;
-
-private:
-    void closeApplication();
-    void chooseDisk();
-    void chooseFolder();
-    void cancelScanning();
-    void onScanFinished();
-
-    AppMenuBar* appMenuBar{};
-    AppStatusBar* appStatusBar{};
-    QFutureWatcher<ScanResult>* scanWatcher{};
-    QString selectedFolder;
+    explicit MainWindow(QWidget* parent = nullptr); // nullptr - pusty wskaźnik, nie wskazuje na żaden obiekt w pamięci
+    /* explicit blokuje przypadkową, niejawną konwersję pointera QWidget na obiekt MainWindow, bo to okno główne które
+    nie siedzi w srodku innego */
+    ~MainWindow() override; // nadpisany destruktor
 };
-
-#endif // MAINWINDOW_H
