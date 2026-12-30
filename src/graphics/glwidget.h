@@ -46,6 +46,8 @@ private:
     void updateCamera();
     void updateTractor();
     void collide(float oldX, float oldZ, float oldYaw);
+    void returnToRoad();
+    void drawBorderScreen();
     void updateGround();
     void gameLoop();
     void drawWindmill();
@@ -63,6 +65,7 @@ private:
     Sound sound; ///< dzwiek silnika
     Collision walls; ///< sciany i ploty
     Barrels barrels; ///< beczki do przepychania
+    Collision border; ///< niewidzialna granica trasy z oryginalnej mapy
 
     // ===== petla gry i sterowanie =====
     QTimer gameTimer; ///< budzi petle co 1 ms, o liczbie tikow decyduje zegar
@@ -111,6 +114,23 @@ private:
     // ===== traktor: kolizje, dwa okregi nad osiami =====
     cf rearBodyRadius = 1.3f;
     cf frontBodyRadius = 1.0f;
+
+    // ===== granica trasy i powrot na droge =====
+    bool bordersOn = true; ///< pozniej przelacznik w menu
+    int returnTick = 0; ///< 0 to normalna jazda, wieksze liczy tiki od uderzenia w granice
+    static constexpr int blackTicks = 150; ///< czarny ekran z napisem, 1.25 s
+    static constexpr int fadeTicks = 60; ///< rozjasnianie, 0.5 s
+    static constexpr int returnTicks = 600; ///< dojazd z powrotem na droge, 5 s
+    int roadTicks = 0; ///< co sekunde jazdy po drodze zapamietujemy miejsce
+    float safeX = 25.0f; ///< miejsce na drodze, do ktorego wracamy
+    float safeZ = 212.0f;
+    float safeYaw = 90.0f;
+    float lastRoadX = 25.0f; ///< nowsze miejsce, stanie sie bezpiecznym po sekundzie
+    float lastRoadZ = 212.0f;
+    float lastRoadYaw = 90.0f;
+    float crashX = 0.0f; ///< miejsce uderzenia w granice
+    float crashZ = 0.0f;
+    float crashYaw = 0.0f;
 
     // ===== traktor: skret =====
     float wheelTurnRot = 0.0f; ///< delta, kat skretu kol w stopniach, od -35 do 35

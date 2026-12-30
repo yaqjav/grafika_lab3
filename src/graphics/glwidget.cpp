@@ -101,6 +101,10 @@ void GLWidget::initializeGL()
         QMessageBox::critical(this, "Error", "Nie udalo sie odczytac pliku swiata.");
     terrain.build(worldModel.getMeshes());
     walls.build(worldModel.getMeshes(), terrain);
+    Model borderModel; // potrzebny tylko do zbudowania odcinkow, nie rysujemy go
+    if (!borderModel.loadModel("../assets/border.obj"))
+        QMessageBox::critical(this, "Error", "Nie udalo sie odczytac pliku granicy.");
+    border.build(borderModel.getMeshes(), terrain, true);
     barrels.build(worldModel.takeMeshes("farm_Tex_0017_0"), terrain); // beczki rysujemy osobno
     updateGround();
 }
@@ -166,7 +170,37 @@ void GLWidget::paintGL()
         frameCount = 0;
     }
 
+    drawBorderScreen();
     drawDebugOverlay();
+}
+
+/**
+ * @brief Po uderzeniu w granice zaslania scene czarnym ekranem z napisem, a potem go rozjasnia.
+ *
+ * QPainter rysuje na wierzchu sceny, wiec na ten czas wylaczamy swiatlo, test glebokosci i test alfy. Bez
+ * wylaczenia testu alfy rozjasnianie urwaloby sie w polowie.
+ */
+void GLWidget::drawBorderScreen()
+{
+    if (returnTick == 0 || returnTick >= blackTicks + fadeTicks) return;
+
+    const int alpha = 255 * std::min(blackTicks + fadeTicks - returnTick, fadeTicks) / fadeTicks;
+
+    glDisable(GL_LIGHTING);
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_ALPHA_TEST);
+    glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+
+    QPainter painter(this);
+    painter.fillRect(rect(), QColor(0, 0, 0, alpha));
+    painter.setPen(QColor(255, 255, 255, alpha));
+    painter.setFont(QFont("Arial", 32, QFont::Bold));
+    painter.drawText(rect(), Qt::AlignCenter, "Nie t\u0119dy droga!");
+    painter.end();
+
+    glEnable(GL_ALPHA_TEST);
+    glEnable(GL_DEPTH_TEST);
+    glEnable(GL_LIGHTING);
 }
 
 /**
@@ -527,6 +561,12 @@ void GLWidget::updateCamera()
  */
 void GLWidget::updateTractor()
 {
+    if (returnTick > 0)
+    {
+        returnToRoad();
+        return;
+    }
+
     const float oldX = xPos;
     const float oldZ = zPos;
     const float oldYaw = tractorYaw;
@@ -587,13 +627,53 @@ void GLWidget::updateTractor()
     wheelRotation += static_cast<float>(currentSpeed / frontWheelRadius * 180.0f / M_PI);
 
     updateGround();
+
+    if (onRoad && returnTick == 0 && ++roadTicks >= 120)
+    {
+        roadTicks = 0;
+        safeX = lastRoadX;
+        safeZ = lastRoadZ;
+        safeYaw = lastRoadYaw;
+        lastRoadX = xPos;
+        lastRoadZ = zPos;
+        lastRoadYaw = tractorYaw;
+    }
+}
+
+/**
+ * @brief Jeden tik powrotu na droge po uderzeniu w granice.
+ *
+ * Najpierw traktor stoi pod czarnym ekranem i podczas rozjasniania, potem plynnie przesuwa sie od miejsca uderzenia
+ * do zapamietanego miejsca na drodze. Funkcja t*t*(3-2t) daje lagodny start i koniec. Sterowanie wtedy nie dziala.
+ */
+void GLWidget::returnToRoad()
+{
+    returnTick++;
+    const int drive = returnTick - blackTicks - fadeTicks;
+    if (drive > 0)
+    {
+        const float t = std::min(static_cast<float>(drive) / returnTicks, 1.0f);
+        const float s = t * t * (3.0f - 2.0f * t);
+        xPos = crashX + (safeX - crashX) * s;
+        zPos = crashZ + (safeZ - crashZ) * s;
+        tractorYaw = crashYaw + std::remainder(safeYaw - crashYaw, 360.0f) * s;
+    }
+    if (drive >= returnTicks)
+    {
+        returnTick = 0;
+        lastRoadX = safeX;
+        lastRoadZ = safeZ;
+        lastRoadYaw = safeYaw;
+    }
+    barrels.update(walls);
+    updateGround();
 }
 
 /**
  * @brief Sprawdza po ruchu, czy traktor w cos uderzyl.
  *
  * Traktor przyblizamy dwoma okregami, nad tylna i nad przednia osia. Sciana lub plot cofaja caly ruch i zeruja
- * predkosc. Beczka zabiera czesc pedu i odjezdza.
+ * predkosc. Granica trasy robi to samo i dodatkowo zaczyna powrot na droge. Beczka zabiera czesc pedu i odjezdza.
  *
  * @param oldX pozycja przed ruchem, os X
  * @param oldZ pozycja przed ruchem, os Z
@@ -608,7 +688,20 @@ void GLWidget::collide(const float oldX, const float oldZ, const float oldYaw)
     float frontX = xPos - std::sin(yawRad) * wheelBase;
     float frontZ = zPos - std::cos(yawRad) * wheelBase;
 
-    if (walls.hits(oldX, oldZ, xPos, zPos, rearBodyRadius)
+    const bool outside = bordersOn
+        && (border.hits(oldX, oldZ, xPos, zPos, rearBodyRadius)
+            || border.hits(oldFrontX, oldFrontZ, frontX, frontZ, frontBodyRadius));
+    if (outside)
+    {
+        returnTick = 1;
+        crashX = oldX;
+        crashZ = oldZ;
+        crashYaw = oldYaw;
+        wheelTurnRot = 0.0f;
+    }
+
+    if (outside
+        || walls.hits(oldX, oldZ, xPos, zPos, rearBodyRadius)
         || walls.hits(oldFrontX, oldFrontZ, frontX, frontZ, frontBodyRadius))
     {
         xPos = oldX;
