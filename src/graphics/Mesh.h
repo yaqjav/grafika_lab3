@@ -2,6 +2,7 @@
 
 #include "GraphStructs.h"
 #include <GL/gl.h>
+#include <string>
 
 /**
  * @brief Jeden kawalek modelu 3D, czyli zestaw trojkatow z jednym materialem.
@@ -12,12 +13,13 @@
 class Mesh
 {
 public:
-    VecVrtx vertices; ///< wierzcholki mesha
-    VecUI   indices; ///< indeksy, po trzy na trojkat
-    VecTxt  textures; ///< tekstury mesha
+    std::string name;
+    VecVrtx vertices;
+    VecUI indices;
+    VecTxt textures;
 
-    QVector3D diffuseColor; ///< kolor, uzywany gdy mesh nie ma tekstury
-    GLuint    textureID = 0; ///< id tekstury w OpenGL, 0 oznacza brak tekstury
+    QVector3D diffuseColor;
+    GLuint textureID = 0;
 
     Mesh(VecVrtx vertices, VecUI indices, VecTxt textures);
 

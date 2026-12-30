@@ -22,10 +22,6 @@ Mesh::Mesh(VecVrtx vertices, VecUI indices, VecTxt textures)
  *
  * Gdy mesh ma teksture, uzywamy jej, a kolor ustawiamy na bialy, zeby nie zafarbowac obrazu. Gdy nie ma, uzywamy koloru
  * materialu z korekcja gamma (pow 1/2.2), bo kolory z pliku .obj sa liniowe, a ekran pokazuje je jasniej.
- *
- * //? 1. wlacz teksture albo ustaw kolor materialu
- * //? 2. narysuj trojkaty po indeksach (normalna, tekstura, wierzcholek)
- * //? 3. odepnij teksture, zeby nie wplynela na kolejne obiekty
  */
 void Mesh::draw() const
 {
