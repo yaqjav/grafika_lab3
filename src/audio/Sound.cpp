@@ -3,6 +3,7 @@
 #include <QAudioFormat>
 #include <QDebug>
 #include <QFile>
+#include <QUrl>
 #include <algorithm>
 #include <cstring>
 
@@ -74,6 +75,9 @@ qint64 EngineStream::readData(char* data, qint64 maxSize)
  */
 void Sound::start()
 {
+    cheer.setAudioOutput(&cheerOutput);
+    cheer.setSource(QUrl::fromLocalFile("../assets/sound/cheer.mp3"));
+
     if (!engine.load("../assets/sound/engine.wav"))
     {
         qWarning() << "Nie udalo sie wczytac dzwieku silnika";
@@ -89,6 +93,15 @@ void Sound::start()
     engineSink->setBufferSize(4096); // okolo 0.1 s, zeby silnik szybko reagowal
     engineSink->setVolume(engineVolume);
     engineSink->start(&engine);
+}
+
+/**
+ * @brief Puszcza wiwaty od poczatku.
+ */
+void Sound::playCheer()
+{
+    cheer.setPosition(0);
+    cheer.play();
 }
 
 /**

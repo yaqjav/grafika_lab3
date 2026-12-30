@@ -1,7 +1,9 @@
 #pragma once
 
+#include <QAudioOutput>
 #include <QAudioSink>
 #include <QIODevice>
+#include <QMediaPlayer>
 #include <QString>
 #include <atomic>
 #include <memory>
@@ -33,17 +35,21 @@ private:
 };
 
 /**
- * @brief Dzwieki gry: silnik traktora.
+ * @brief Dzwieki gry: silnik traktora i wiwaty na mecie.
  */
 class Sound
 {
 public:
     void start();
     void setEngine(float speedRatio);
+    void playCheer();
+    void stopCheer() { cheer.stop(); }
 
 private:
     EngineStream engine;
     std::unique_ptr<QAudioSink> engineSink; ///< wyjscie dzwieku silnika
+    QAudioOutput cheerOutput; ///< wyjscie dla wiwatow
+    QMediaPlayer cheer; ///< odtwarza mp3, sam je dekoduje
 
     static constexpr float engineVolume = 0.8f;
     static constexpr float idleRate = 0.95f; ///< wysokosc dzwieku na postoju
