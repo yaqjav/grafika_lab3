@@ -14,8 +14,8 @@
 /**
  * @brief Konstruktor sceny, wlacza fokus klawiatury i odpala petle gry.
  *
- * Timer co 16 ms to nasza petla gry (okolo 60 klatek na sekunde). Dzieki niemu rysowanie i ruch nie zaleza od tego, czy
- * gracz akurat cos nacisnal, tylko dzieja sie w stalym rytmie.
+ * Timer co 1 ms budzi gameLoop, ktora liczy ruch w stalym rytmie 120 razy na sekunde. Precyzyjny typ timera jest
+ * potrzebny, bo domyslny moze sie spozniac.
  *
  * @param parent okno rodzic, nullptr gdy widget jest samodzielny
  *
@@ -25,14 +25,36 @@
 GLWidget::GLWidget(QWidget* parent) : QOpenGLWidget(parent)
 {
     setFocusPolicy(Qt::StrongFocus);
-    connect(
-        &gameTimer, &QTimer::timeout, this, [this]()
-        {
-            updateCamera();
-            update();
-        }
-    );
-    gameTimer.start(16);
+    connect(&gameTimer, &QTimer::timeout, this, [this]() { gameLoop(); });
+    gameTimer.setTimerType(Qt::PreciseTimer);
+    frameClock.start();
+    fpsClock.start();
+    gameTimer.start(1);
+}
+
+/**
+ * @brief Petla gry ze stalym krokiem czasu.
+ *
+ * Czas, ktory uplynal od poprzedniego wywolania, zbiera sie w akumulatorze. Za kazde pelne 1/120 sekundy wykonujemy
+ * jeden tik ruchu, wiec predkosc gry nie zalezy od tego, jak czesto timer faktycznie zadziala ani ile klatek na
+ * sekunde pokazuje monitor. Po dluzszym przycieciu nadmiar czasu odrzucamy, zeby traktor nie przeskoczyl.
+ */
+void GLWidget::gameLoop()
+{
+    accumulatorNs += frameClock.nsecsElapsed();
+    frameClock.restart();
+    accumulatorNs = std::min(accumulatorNs, tickNs * maxTicksPerLoop);
+
+    bool moved = false;
+    while (accumulatorNs >= tickNs)
+    {
+        updateTractor();
+        updateCamera(); // po ruchu traktora, zeby kamera nie spozniala sie o tik
+        windmillAngle = std::fmod(windmillAngle + windmillSpeed, 360.0f);
+        accumulatorNs -= tickNs;
+        moved = true;
+    }
+    if (moved) update();
 }
 
 /**
@@ -40,16 +62,14 @@ GLWidget::GLWidget(QWidget* parent) : QOpenGLWidget(parent)
  *
  * Wlacza test glebokosci, swiatlo, materialy i wczytuje modele z dysku. Robimy to tutaj, a nie w konstruktorze, bo
  * dopiero w tym miejscu Qt ma gotowy kontekst OpenGL.
- *
- * //? 1. wlacz funkcje OpenGL, glebie, tekstury i swiatlo
- * //? 2. ustaw skladowe swiatla i material z koloru wierzcholka
- * //? 3. wczytaj model traktora i swiata, przy bledzie pokaz okno
  */
 void GLWidget::initializeGL()
 {
     initializeOpenGLFunctions();
     glClearColor(1.0f, 1.0f, 1.0f, 1.0f);
     glEnable(GL_DEPTH_TEST);
+    glEnable(GL_ALPHA_TEST);
+    glAlphaFunc(GL_GREATER, 0.5f);
 
     glEnable(GL_TEXTURE_2D);
 
@@ -67,11 +87,10 @@ void GLWidget::initializeGL()
     glShadeModel(GL_FLAT);
     glEnable(GL_NORMALIZE);
 
-    // preload ciapka i swiata
     const auto pathTractor = std::string("../assets/c330.obj");
     if (const bool success = tractorModel.loadModel(pathTractor); !success)
         QMessageBox::critical(this, "Error", "Nie udalo sie odczytac pliku traktora.");
-    const auto pathWorld = std::string("../assets/world.obj");
+    const auto pathWorld = std::string("../assets/farm/farm.obj");
     if (const bool success = worldModel.loadModel(pathWorld); !success)
         QMessageBox::critical(this, "Error", "Nie udalo sie odczytac pliku swiata.");
 }
@@ -98,11 +117,6 @@ void GLWidget::resizeGL(int w, int h)
  *
  * Kolejnosc ma znaczenie: najpierw projekcja (perspektywa z FOV), potem kamera (obrot i przesuniecie), na koncu swiat i
  * nakladka debug. Kamera to w OpenGL przesuniecie calego swiata w druga strone, dlatego wartosci sa z minusem.
- *
- * //? 1. wyczysc kolor i bufor glebokosci
- * //? 2. ustaw projekcje perspektywiczna z aktualnym FOV
- * //? 3. ustaw kamere (pitch, yaw, przesuniecie) i swiatlo
- * //? 4. narysuj scene z obrotem modelu, potem debug
  */
 void GLWidget::paintGL()
 {
@@ -110,7 +124,7 @@ void GLWidget::paintGL()
 
     glMatrixMode(GL_PROJECTION);
     glLoadIdentity();
-    gluPerspective(static_cast<double>(fieldOfView), aspectRatio, 1.0, 400.0);
+    gluPerspective(fieldOfView, aspectRatio, 1.0, 2000.0);
 
     glMatrixMode(GL_MODELVIEW);
     glLoadIdentity();
@@ -125,12 +139,22 @@ void GLWidget::paintGL()
     glPolygonMode(GL_FRONT_AND_BACK, wireframe ? GL_LINE : GL_FILL);
 
     glPushMatrix();
+
     glRotatef(xRot, 1.0f, 0.0f, 0.0f);
     glRotatef(yRot, 0.0f, 1.0f, 0.0f);
     glRotatef(zRot, 0.0f, 0.0f, 1.0f);
 
     drawScene();
+
     glPopMatrix();
+
+    // licznik klatek, wynik odswiezany raz na sekunde
+    ++frameCount;
+    if (fpsClock.elapsed() >= 1000)
+    {
+        fps = static_cast<int>(frameCount * 1000 / fpsClock.restart());
+        frameCount = 0;
+    }
 
     drawDebugOverlay();
 }
@@ -139,16 +163,93 @@ void GLWidget::paintGL()
  * @brief Rysuje obiekty sceny, czyli swiat i traktor.
  *
  * Wydzielone z paintGL, zeby paintGL zajmowal sie tylko kamera i projekcja, a tu byla sama zawartosc swiata.
+ * Traktor jest przesuniety tak, zeby punkt (xPos, zPos) byl srodkiem tylnej osi. Kadlub rysujemy bez kol, a kola
+ * osobno, zeby mogly sie toczyc, a przednie dodatkowo skrecac.
  */
 void GLWidget::drawScene()
 {
     // przestrzeń
-    worldModel.draw();
+    // niebo rysujemy bez swiatla, zeby scianki kopuly nie mialy roznej jasnosci
+    worldModel.drawParts({"sky", "wiatrak"}, false); // wszystko poza niebem i smiglem
+    glDisable(GL_LIGHTING);
+    worldModel.drawParts({"sky"}, true);  // samo niebo
+    glEnable(GL_LIGHTING);
+    drawWindmill();
 
     glPushMatrix();
     // traktorek
-    tractorModel.draw();
-    glTranslatef(0.0f, 1.5f, 0.0f);
+    glTranslatef(xPos, yPos, zPos);
+    glRotatef(tractorYaw + modelYawOffset, 0, 1, 0);
+    glTranslatef(-rearAxleX, 0.0f, 0.0f); // tylna os trafia w (xPos, zPos)
+    const std::vector<std::string> leftWheel = {
+        "Piasta",
+        "Alus",
+        "Felga",
+        "Opona"
+    };
+    const std::vector<std::string> rightWheel = {
+        "Piasta.001",
+        "Alus.001",
+        "Felga.001",
+        "Opona.001"
+    };
+    const std::vector<std::string> rearWheels = {
+        "Alus.002",
+        "Felga.002",
+        "Opona.002",
+        "Alus.003",
+        "Felga.003",
+        "Opona.003"
+    };
+    const std::vector<std::string> steeringWheel = {
+        "Obrecz",
+        "Cube.011",
+        "Cube.012",
+        "Słupek.001"
+    };
+    std::vector<std::string> separatedParts = leftWheel;
+    separatedParts.insert(separatedParts.end(), rightWheel.begin(), rightWheel.end());
+    separatedParts.insert(separatedParts.end(), rearWheels.begin(), rearWheels.end());
+    separatedParts.insert(separatedParts.end(), steeringWheel.begin(), steeringWheel.end());
+    tractorModel.drawParts(separatedParts, false); // traktor
+    drawFrontWheel(leftWheel, -frontWheelZ);
+    drawFrontWheel(rightWheel, frontWheelZ);
+    drawRearWheels(rearWheels);
+    drawSteeringWheel(steeringWheel);
+    glPopMatrix();
+}
+
+/**
+ * @brief Rysuje kierownice obrocona zgodnie ze skretem przednich kol.
+ *
+ * Kierownica jest pochylona, wiec obracamy ja nie wokol osi Y, tylko wokol osi kolumny. Przesuwamy srodek kierownicy
+ * do poczatku ukladu, obracamy i przesuwamy z powrotem, tak samo jak przy kolach.
+ *
+ * @param parts nazwy meshy, ktore tworza obrecz i ramiona
+ */
+void GLWidget::drawSteeringWheel(const std::vector<std::string>& parts)
+{
+    glPushMatrix();
+    glTranslatef(steeringWheelX, steeringWheelY, 0.0f);
+    glRotatef(-wheelTurnRot * steeringRatio, steeringAxisX, steeringAxisY, 0.0f);
+    glTranslatef(-steeringWheelX, -steeringWheelY, 0.0f);
+    tractorModel.drawParts(parts, true);
+    glPopMatrix();
+}
+
+/**
+ * @brief Rysuje smiglo wiatraka obrocone o aktualny kat.
+ *
+ * Smiglo to w farm.obj osobny obiekt "wiatrak". Jego srodek przesuwamy do poczatku ukladu, obracamy wokol osi walu i
+ * przesuwamy z powrotem. Kat rosnie w petli gry, wiec smiglo kreci sie caly czas ze stala predkoscia.
+ */
+void GLWidget::drawWindmill()
+{
+    glPushMatrix();
+    glTranslatef(windmillX, windmillY, windmillZ);
+    glRotatef(windmillAngle, windmillAxisX, 0.0f, windmillAxisZ);
+    glTranslatef(-windmillX, -windmillY, -windmillZ);
+    worldModel.drawParts({"wiatrak"}, true);
     glPopMatrix();
 }
 
@@ -158,9 +259,6 @@ void GLWidget::drawScene()
  * Inspirowane Minecraftem. Tekst rysuje QPainter, a ten potrzebuje wylaczonego swiatla i testu glebokosci, wiec
  * wylaczamy je na czas rysowania i przywracamy na koncu. Gdy showDebug jest false, nie ruszamy stanu OpenGL w ogole.
  *
- * //? 1. wyjdz od razu, jesli showDebug jest false
- * //? 2. wylacz swiatlo i glebie, narysuj tekst QPainterem
- * //? 3. przywroc swiatlo i glebie
  */
 void GLWidget::drawDebugOverlay()
 {
@@ -178,7 +276,9 @@ void GLWidget::drawDebugOverlay()
                              "Model Rot:  X=%1  Y=%2  Z=%3\n"
                              "Camera Pos: X=%4  Y=%5  Z=%6\n"
                              "Camera Rot: Yaw=%7  Pitch=%8\n"
-                             "FOV: %9 | Aspect: %10 | Wireframe: %11"
+                             "FOV: %9 | Aspect: %10 | Wireframe: %11\n"
+                             "Model Pos: X=%12 Y=%13 Z=%14 | turnRot=%15 | speed=%16\n"
+                             "FPS: %17"
                          )
                          .arg(xRot, 0, 'f', 1)
                          .arg(yRot, 0, 'f', 1)
@@ -190,7 +290,14 @@ void GLWidget::drawDebugOverlay()
                          .arg(cameraPitch, 0, 'f', 1)
                          .arg(fieldOfView, 0, 'f', 1)
                          .arg(aspectRatio, 0, 'f', 2)
-                         .arg(wireframe ? "ON" : "OFF");
+                         .arg(wireframe ? "ON" : "OFF")
+                         .arg(xPos, 0, 'f', 1)
+                         .arg(yPos, 0, 'f', 1)
+                         .arg(zPos, 0, 'f', 1)
+                         .arg(wheelTurnRot, 0, 'f', 1)
+                         .arg(currentSpeed, 0, 'f', 3)
+                         .arg(fps);
+
 
     painter.drawText(rect().adjusted(12, 12, -12, -12), Qt::AlignLeft | Qt::AlignTop, text);
     painter.end();
@@ -223,18 +330,43 @@ void GLWidget::keyPressEvent(QKeyEvent* event)
         if (!event->isAutoRepeat()) showDebug = !showDebug;
         break;
 
+    case Qt::Key_F2:
+        if (!event->isAutoRepeat()) noclip = !noclip;
+        break;
+
+    // widok kamery: C nizej, V wyzej, B z oczu Moorhuhna
+    case Qt::Key_C:
+        if (!event->isAutoRepeat())
+        {
+            camPreset = std::max(camPreset - 1, 0);
+            fpvView = false;
+        }
+        break;
+
+    case Qt::Key_V:
+        if (!event->isAutoRepeat())
+        {
+            camPreset = std::min(camPreset + 1, camPresetCount - 1);
+            fpvView = false;
+        }
+        break;
+
+    case Qt::Key_B:
+        if (!event->isAutoRepeat()) fpvView = !fpvView;
+        break;
+
     // reset
     case Qt::Key_Home:
         xRot = 0.0f;
         yRot = 0.0f;
         zRot = 0.0f;
-        cameraX = 5.0f;
-        cameraY = 3.0f;
-        cameraZ = 4.0f;
-        cameraYaw = 52.0f;
-        cameraPitch = -10.0f;
         fieldOfView = 50.0f;
         wireframe = false;
+        noclip = false;
+        fpvView = false;
+        camPreset = 1;
+        cameraYaw = tractorYaw; // od razu za traktorem, bez dojezdzania
+        updateCamera();
         break;
 
     default:
@@ -292,7 +424,7 @@ void GLWidget::mousePressEvent(QMouseEvent* event)
 /**
  * @brief Zamienia przesuniecie kursora na ruch kamery, zaleznie od wcisnietego przycisku.
  *
- * Lewy przesuwa kamere w X i Z, srodkowy w Y, prawy obraca (yaw i pitch). Przyciski sprawdzamy osobnymi if, tak jak
+ * Lewy przesuwa kamere po ziemi wzgledem kierunku patrzenia, srodkowy w Y, prawy obraca (yaw i pitch). Przyciski sprawdzamy osobnymi if, tak jak
  * klawisze, bo moga byc wcisniete naraz. Pitch ograniczamy do +-89 stopni, zeby kamera nie przekrecila sie przez glowe.
  *
  * @param event zdarzenie myszy, z niego bierzemy pozycje kursora i wcisniete przyciski
@@ -304,8 +436,10 @@ void GLWidget::mouseMoveEvent(QMouseEvent* event)
 
     if (event->buttons() & Qt::LeftButton)
     {
-        cameraX += dx * mousePanSpeed;
-        cameraZ += dy * mousePanSpeed;
+        // prawo kamery to (cos, -sin), a tyl to (sin, cos), wiec dx idzie w bok, a dy przod i tyl
+        const float yawRad = static_cast<float>(cameraYaw * M_PI) / 180.0f;
+        cameraX -= (std::cos(yawRad) * dx + std::sin(yawRad) * dy) * mousePanSpeed;
+        cameraZ -= (-std::sin(yawRad) * dx + std::cos(yawRad) * dy) * mousePanSpeed;
     }
     if (event->buttons() & Qt::MiddleButton)
     {
@@ -324,14 +458,153 @@ void GLWidget::mouseMoveEvent(QMouseEvent* event)
 }
 
 /**
- * @brief Jeden tik petli gry, tu beda czytane klawisze ruchu traktora.
+ * @brief Ustawia kamere za traktorem, chyba ze wlaczony jest tryb noclip.
  *
- * Kamera jest sterowana myszka, wiec funkcja jest na razie pusta. Od kroku 29.12 czyta pressedKeys co klatke i porusza
- * traktorem.
+ * Kamera stoi w stalej odleglosci za traktorem, ale jej yaw nie przeskakuje od razu na yaw traktora, tylko w kazdym
+ * tiku nadrabia czesc roznicy. Dzieki temu na zakrecie widac bok traktora, a swiat nie obraca sie tak gwaltownie.
+ * Trzymane klawisze I, J, K, L przestawiaja kamere na przod, lewy bok, tyl i prawy bok, a dwa naraz daja widok po
+ * skosie. Po puszczeniu kamera wraca za traktor. Odleglosc i wysokosc bierzemy z presetu wybranego klawiszami C i V.
+ * W widoku FPV (B) kamera siedzi w glowie Moorhuhna i obraca sie sztywno razem z traktorem.
+ * W trybie noclip (F2) funkcja nic nie robi, wiec kamera steruje sama mysz.
  */
 void GLWidget::updateCamera()
 {
-    // kamera jest sterowana myszka, a klawisze ruchu traktora dojda tutaj od kroku 29.12
+    if (noclip) return;
+
+    if (fpvView)
+    {
+        const float rad = static_cast<float>(tractorYaw * M_PI) / 180.0f;
+        const float ahead = fpvModelX - rearAxleX; // ile przed tylna osia
+        cameraX = xPos - std::sin(rad) * ahead;
+        cameraZ = zPos - std::cos(rad) * ahead;
+        cameraY = yPos + fpvModelY;
+        cameraYaw = tractorYaw;
+        cameraPitch = fpvPitch;
+        return;
+    }
+
+    // strona, z ktorej patrzymy: side -1 lewo, +1 prawo; back -1 przod, +1 tyl
+    float side = 0.0f;
+    float back = 0.0f;
+    if (isPressed(Qt::Key_J)) side -= 1.0f;
+    if (isPressed(Qt::Key_L)) side += 1.0f;
+    if (isPressed(Qt::Key_I)) back -= 1.0f;
+    if (isPressed(Qt::Key_K)) back += 1.0f;
+    // atan2 zamienia to na kat, bez klawiszy wychodzi 0, czyli widok zza traktora
+    const float viewOffset = static_cast<float>(std::atan2(side, back) * 180.0 / M_PI);
+
+    // remainder daje roznice od -180 do 180, wiec kamera obraca sie krotsza droga
+    cameraYaw += std::remainder(tractorYaw + viewOffset - cameraYaw, 360.0f) * camFollow;
+
+    const float yawRad = static_cast<float>(cameraYaw * M_PI) / 180.0f;
+    const CamPreset& preset = camPresets[camPreset];
+    cameraX = xPos + std::sin(yawRad) * preset.distance;
+    cameraZ = zPos + std::cos(yawRad) * preset.distance;
+    cameraY = yPos + preset.height;
+    cameraPitch = preset.pitch;
+}
+
+/**
+ * @brief Jeden tik jazdy traktora, przod i tyl po kierunku tractorYaw.
+ *
+ * Traktor ma jechac tam, gdzie "patrzy", wiec ruch rozkladamy na osie X i Z sinusem i cosinusem kata tractorYaw. Gdyby
+ * ruszac po samej osi Z, traktor jechalby bokiem, gdy sie obroci.
+ *
+ */
+void GLWidget::updateTractor()
+{
+    if (isPressed(Qt::Key_W)) currentSpeed += driveSpeed;
+    if (isPressed(Qt::Key_S)) currentSpeed -= driveSpeed;
+
+    currentSpeed *= (1.0f - friction);
+
+    // im szybciej, tym mniejszy dozwolony skret: liniowo od maxSteerAngle do maxSteerAtTopSpeed
+    const float topSpeed = driveSpeed * (1.0f - friction) / friction;
+    const float speedRatio = std::clamp(std::abs(currentSpeed) / topSpeed, 0.0f, 1.0f);
+    const float steerLimit = maxSteerAngle + (maxSteerAtTopSpeed - maxSteerAngle) * speedRatio;
+
+    if (isPressed(Qt::Key_A) || isPressed(Qt::Key_D))
+    {
+        if (isPressed(Qt::Key_A))
+        {
+            wheelTurnRot = std::max(wheelTurnRot - steerSpeed, -steerLimit);
+        }
+        if (isPressed(Qt::Key_D))
+        {
+            wheelTurnRot = std::min(wheelTurnRot + steerSpeed, steerLimit);
+        }
+    }
+    else
+    {
+        if (std::abs(wheelTurnRot) <= steerReturn) wheelTurnRot = 0.0f;
+        else wheelTurnRot += wheelTurnRot > 0 ? -steerReturn : steerReturn;
+    }
+
+    // gdy kola sa juz skrecone, a predkosc rosnie, przycinamy je do nowego limitu
+    wheelTurnRot = std::clamp(wheelTurnRot, -steerLimit, steerLimit);
+
+    // skrecone kola hamuja, tym mocniej im wiekszy skret
+    currentSpeed *= 1.0f - turnFriction * std::abs(wheelTurnRot) / maxSteerAngle;
+
+    // poslizg rosnie proporcjonalnie: 0 na progu, 1 od predkosci slideFullSpeed
+    const float slide = std::clamp(
+        (std::abs(currentSpeed) - slideStartSpeed) / (slideFullSpeed - slideStartSpeed), 0.0f, 1.0f
+    );
+
+    const float deltaRad = static_cast<float>(wheelTurnRot * M_PI) / 180.0f;
+    const float dThetaRad = currentSpeed * std::tan(deltaRad) / wheelBase
+        * (1.0f - slideUndersteer * slide); // w poslizgu przod traci przyczepnosc i traktor wyjezdza na zewnatrz
+    tractorYaw -= static_cast<float>(dThetaRad * 180.0f / M_PI);
+
+    const float yawRad = static_cast<float>(tractorYaw * M_PI) / 180.0f;
+    const float grip = gripNormal + (gripSlide - gripNormal) * slide;
+
+    // prawdziwa predkosc tylko czesciowo dogania te, ktora wynika z kierunku traktora
+    velX += (-std::sin(yawRad) * currentSpeed - velX) * grip;
+    velZ += (-std::cos(yawRad) * currentSpeed - velZ) * grip;
+    xPos += velX;
+    zPos += velZ;
+
+    wheelRotation += static_cast<float>(currentSpeed / frontWheelRadius * 180.0f / M_PI);
+}
+
+/**
+ * @brief Rysuje jedno przednie kolo skrecone o kat wheelTurnRot.
+ *
+ * glRotatef obraca wokol poczatku ukladu, dlatego najpierw przesuwamy srodek kola do zera, obracamy je i przesuwamy
+ * z powrotem. Minus przy kacie bierze sie stad, ze skret w lewo to u nas ujemne wheelTurnRot, a glRotatef obraca
+ * w lewo przy kacie dodatnim.
+ *
+ * @param parts nazwy obiektow z Blendera, z ktorych sklada sie kolo
+ * @param pz polozenie srodka kola na osi Z modelu
+ */
+void GLWidget::drawFrontWheel(const std::vector<std::string>& parts, const float pz)
+{
+    glPushMatrix();
+    glTranslatef(frontWheelX, frontWheelY, pz);
+    glRotatef(-wheelTurnRot, 0.0f, 1.0f, 0.0f);
+    glRotatef(-wheelRotation, 0.0f, 0.0f, 1.0f);
+    glTranslatef(-frontWheelX, -frontWheelY, -pz);
+    tractorModel.drawParts(parts, true);
+    glPopMatrix();
+}
+
+/**
+ * @brief Rysuje oba tylne kola obracane razem wokol tylnej osi.
+ *
+ * Os obrotu jest rownolegla do Z, wiec wystarczy przesunac jej punkt (x, y) do zera i oba kola obracaja sie naraz.
+ * Tylne kolo ma wiekszy promien, wiec na tej samej drodze obraca sie wolniej niz przednie.
+ *
+ * @param parts nazwy obiektow z Blendera, z ktorych skladaja sie tylne kola
+ */
+void GLWidget::drawRearWheels(const std::vector<std::string>& parts)
+{
+    glPushMatrix();
+    glTranslatef(rearAxleX, rearWheelY, 0.0f);
+    glRotatef(-wheelRotation * frontWheelRadius / rearWheelRadius, 0.0f, 0.0f, 1.0f);
+    glTranslatef(-rearAxleX, -rearWheelY, 0.0f);
+    tractorModel.drawParts(parts, true);
+    glPopMatrix();
 }
 
 /**
