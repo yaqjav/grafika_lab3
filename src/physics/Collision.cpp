@@ -28,8 +28,9 @@ static bool isWallMaterial(const std::string& material)
  *
  * @param meshes meshe modelu swiata
  * @param terrain wysokosc ziemi
+ * @param allMeshes true bierze wszystkie trojkaty, bez patrzenia na material i wysokosc (granica mapy)
  */
-void Collision::build(const std::vector<Mesh>& meshes, const Terrain& terrain)
+void Collision::build(const std::vector<Mesh>& meshes, const Terrain& terrain, const bool allMeshes)
 {
     constexpr float low = 0.5f; // nizsze rzeczy traktor przejezdza
     constexpr float high = 2.5f; // wyzsze sa nad traktorem
@@ -38,7 +39,7 @@ void Collision::build(const std::vector<Mesh>& meshes, const Terrain& terrain)
     std::set<std::tuple<int, int, int, int>> unique;
     for (const auto& mesh : meshes)
     {
-        if (!isWallMaterial(mesh.material)) continue;
+        if (!allMeshes && !isWallMaterial(mesh.material)) continue;
         for (size_t i = 0; i + 2 < mesh.indices.size(); i += 3)
         {
             const QVector3D p[3] = {
@@ -49,8 +50,8 @@ void Collision::build(const std::vector<Mesh>& meshes, const Terrain& terrain)
             const float ground = terrain.height(
                 (p[0].x() + p[1].x() + p[2].x()) / 3.0f, (p[0].z() + p[1].z() + p[2].z()) / 3.0f, 1.0e6f
             );
-            if (std::max({p[0].y(), p[1].y(), p[2].y()}) < ground + low) continue;
-            if (std::min({p[0].y(), p[1].y(), p[2].y()}) > ground + high) continue;
+            if (!allMeshes && std::max({p[0].y(), p[1].y(), p[2].y()}) < ground + low) continue;
+            if (!allMeshes && std::min({p[0].y(), p[1].y(), p[2].y()}) > ground + high) continue;
 
             for (int e = 0; e < 3; e++)
             {

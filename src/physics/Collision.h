@@ -13,7 +13,7 @@
 class Collision
 {
 public:
-    void build(const std::vector<Mesh>& meshes, const Terrain& terrain);
+    void build(const std::vector<Mesh>& meshes, const Terrain& terrain, bool allMeshes = false);
     [[nodiscard]] bool hits(float oldX, float oldZ, float x, float z, float radius) const;
 
 private:
