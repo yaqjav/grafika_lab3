@@ -49,16 +49,22 @@ void GLWidget::gameLoop()
     bool moved = false;
     while (accumulatorNs >= tickNs)
     {
+        previousPose = currentPose();
         updateTractor();
         updateCamera(); // po ruchu traktora, zeby kamera nie spozniala sie o tik
         windmillAngle = std::fmod(windmillAngle + windmillSpeed, 360.0f);
         accumulatorNs -= tickNs;
         moved = true;
+        ticksSinceFrame++;
     }
     if (moved)
     {
         const float topSpeed = driveSpeed * (1.0f - friction) / friction;
         sound.setEngine(std::abs(currentSpeed) / topSpeed);
+    }
+    if (ticksSinceFrame >= ticksPerFrame)
+    {
+        ticksSinceFrame %= ticksPerFrame;
         update();
     }
 }
@@ -107,6 +113,7 @@ void GLWidget::initializeGL()
     border.build(borderModel.getMeshes(), terrain, true);
     barrels.build(worldModel.takeMeshes("farm_Tex_0017_0"), terrain); // beczki rysujemy osobno
     updateGround();
+    previousPose = currentPose();
 }
 
 /**
@@ -135,6 +142,11 @@ void GLWidget::resizeGL(int w, int h)
 void GLWidget::paintGL()
 {
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+
+    // rysujemy stan miedzy dwoma ostatnimi tikami, t mowi ile czasu minelo od ostatniego
+    const float t = std::min(static_cast<float>(accumulatorNs + frameClock.nsecsElapsed()) / tickNs, 1.0f);
+    const Pose now = currentPose();
+    setPose(mixPose(previousPose, now, t));
 
     glMatrixMode(GL_PROJECTION);
     glLoadIdentity();
@@ -172,6 +184,64 @@ void GLWidget::paintGL()
 
     drawBorderScreen();
     drawDebugOverlay();
+
+    setPose(now); // fizyka dalej liczy od prawdziwego stanu
+}
+
+/**
+ * @brief Zbiera pozycje traktora i kamery w jedna strukture.
+ */
+GLWidget::Pose GLWidget::currentPose() const
+{
+    return {
+        xPos, yPos, zPos, tractorYaw, tractorPitch, tractorRoll, wheelRotation, wheelTurnRot,
+        cameraX, cameraY, cameraZ, cameraYaw, cameraPitch
+    };
+}
+
+/**
+ * @brief Wpisuje pozycje traktora i kamery ze struktury z powrotem do pol klasy.
+ *
+ * @param pose stan do ustawienia
+ */
+void GLWidget::setPose(const Pose& pose)
+{
+    xPos = pose.x;
+    yPos = pose.y;
+    zPos = pose.z;
+    tractorYaw = pose.yaw;
+    tractorPitch = pose.pitch;
+    tractorRoll = pose.roll;
+    wheelRotation = pose.wheels;
+    wheelTurnRot = pose.steer;
+    cameraX = pose.camX;
+    cameraY = pose.camY;
+    cameraZ = pose.camZ;
+    cameraYaw = pose.camYaw;
+    cameraPitch = pose.camPitch;
+}
+
+/**
+ * @brief Interpolacja liniowa miedzy dwoma stanami: a + (b - a) * t.
+ *
+ * Gra liczy ruch 120 razy na sekunde, a monitor rysuje we wlasnym rytmie. Zamiast pokazywac ostatni tik, pokazujemy
+ * punkt miedzy dwoma ostatnimi, wiec ruch jest rowny przy kazdym odswiezaniu. Katy yaw liczymy krotsza droga.
+ *
+ * @param a stan sprzed ostatniego tiku
+ * @param b stan po ostatnim tiku
+ * @param t od 0 (stan a) do 1 (stan b)
+ * @return stan posredni
+ */
+GLWidget::Pose GLWidget::mixPose(const Pose& a, const Pose& b, const float t)
+{
+    const auto lerp = [t](float from, float to) { return from + (to - from) * t; };
+    const auto angle = [t](float from, float to) { return from + std::remainder(to - from, 360.0f) * t; };
+    return {
+        lerp(a.x, b.x), lerp(a.y, b.y), lerp(a.z, b.z), angle(a.yaw, b.yaw), lerp(a.pitch, b.pitch),
+        lerp(a.roll, b.roll), lerp(a.wheels, b.wheels), lerp(a.steer, b.steer),
+        lerp(a.camX, b.camX), lerp(a.camY, b.camY), lerp(a.camZ, b.camZ), angle(a.camYaw, b.camYaw),
+        lerp(a.camPitch, b.camPitch)
+    };
 }
 
 /**

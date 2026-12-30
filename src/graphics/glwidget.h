@@ -56,6 +56,16 @@ private:
     void drawSteeringWheel(const std::vector<std::string>& parts);
     [[nodiscard]] bool isPressed(Qt::Key key) const;
 
+    /// to, co sie rusza na ekranie: traktor i kamera
+    struct Pose
+    {
+        float x, y, z, yaw, pitch, roll, wheels, steer;
+        float camX, camY, camZ, camYaw, camPitch;
+    };
+    [[nodiscard]] Pose currentPose() const;
+    void setPose(const Pose& pose);
+    static Pose mixPose(const Pose& a, const Pose& b, float t);
+
     using cf = const float; ///< skrot dla stalych
 
     // ===== modele =====
@@ -71,8 +81,11 @@ private:
     QTimer gameTimer; ///< budzi petle co 1 ms, o liczbie tikow decyduje zegar
     QElapsedTimer frameClock; ///< mierzy czas od poprzedniego wywolania petli
     qint64 accumulatorNs = 0; ///< czas jeszcze nie przerobiony na tiki
+    Pose previousPose{}; ///< stan sprzed ostatniego tiku, do interpolacji
     static constexpr qint64 tickNs = 1'000'000'000 / 120; ///< dlugosc tiku, 120 tikow na sekunde
     static constexpr int maxTicksPerLoop = 12; ///< po przycieciu gry nadrabiamy najwyzej tyle tikow
+    static constexpr int ticksPerFrame = 2; ///< rysujemy co drugi tik, czyli 60 klatek na sekunde
+    int ticksSinceFrame = 0; ///< tiki od ostatniej zamowionej klatki
     QSet<int> pressedKeys; ///< aktualnie wcisniete klawisze
 
     // ===== licznik klatek do debug menu =====
