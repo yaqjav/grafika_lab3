@@ -16,6 +16,7 @@ public:
     void update(const Collision& walls);
     void hit(float x, float z, float radius, float& velX, float& velZ);
     void draw(const Terrain& terrain) const;
+    void reset();
 
 private:
     /// jedna beczka
@@ -25,6 +26,8 @@ private:
         float x, z; ///< aktualny srodek
         float velX = 0.0f;
         float velZ = 0.0f;
+        float startX = 0.0f; ///< miejsce na poczatku wyscigu
+        float startZ = 0.0f;
     };
 
     /// wyglad beczki i miejsce, w ktorym lezy w modelu mapy

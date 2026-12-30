@@ -19,7 +19,8 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
     setCentralWidget(scene); // rozciaga scene na calosc dostepnej przestrzeni okna
     scene->setFocus(); // przekazuje focus klawiatury do sceny by wasd dzialalo bez klikania w srodek okna
     statusBar()->showMessage(
-        "LPM: kamera X/Z | SPM: kamera Y | PPM: obrot kamery | Scroll: zoom | F3: debug | G: siatka | Home: reset"
+        "W/S: gaz i hamulec | A/D: skret | R: od nowa | C/V: widok | B: z kabiny | I/J/K/L: kamera wokol | "
+        "F2: wolna kamera (mysz) | Scroll: zoom | F3: debug | G: siatka | Home: reset widoku"
         );
 }
 

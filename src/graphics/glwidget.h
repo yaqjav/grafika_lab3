@@ -12,6 +12,7 @@ include glwidget */
 #include "audio/Sound.h"
 #include "physics/Barrels.h"
 #include "physics/Collision.h"
+#include "race/Race.h"
 #include "./graphics/Mesh.h"
 
 class QKeyEvent;
@@ -48,6 +49,8 @@ private:
     void collide(float oldX, float oldZ, float oldYaw);
     void returnToRoad();
     void drawBorderScreen();
+    void drawHud();
+    void restartRace();
     void updateGround();
     void gameLoop();
     void drawWindmill();
@@ -75,6 +78,7 @@ private:
     Sound sound; ///< dzwiek silnika
     Collision walls; ///< sciany i ploty
     Barrels barrels; ///< beczki do przepychania
+    Race race; ///< okrazenia, czasy i napisy na ekranie
     Collision border; ///< niewidzialna granica trasy z oryginalnej mapy
 
     // ===== petla gry i sterowanie =====

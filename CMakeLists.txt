@@ -29,6 +29,8 @@ qt_add_executable(grafika_lab3
         src/physics/Collision.h
         src/physics/Barrels.cpp
         src/physics/Barrels.h
+        src/race/Race.cpp
+        src/race/Race.h
 )
 
 target_compile_features(grafika_lab3 PRIVATE cxx_std_17)

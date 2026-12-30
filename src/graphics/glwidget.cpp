@@ -51,6 +51,8 @@ void GLWidget::gameLoop()
     {
         previousPose = currentPose();
         updateTractor();
+        race.tick(isPressed(Qt::Key_W));
+        if (returnTick == 0) race.check(previousPose.x, xPos, zPos);
         updateCamera(); // po ruchu traktora, zeby kamera nie spozniala sie o tik
         windmillAngle = std::fmod(windmillAngle + windmillSpeed, 360.0f);
         accumulatorNs -= tickNs;
@@ -182,6 +184,7 @@ void GLWidget::paintGL()
         frameCount = 0;
     }
 
+    drawHud();
     drawBorderScreen();
     drawDebugOverlay();
 
@@ -242,6 +245,43 @@ GLWidget::Pose GLWidget::mixPose(const Pose& a, const Pose& b, const float t)
         lerp(a.camX, b.camX), lerp(a.camY, b.camY), lerp(a.camZ, b.camZ), angle(a.camYaw, b.camYaw),
         lerp(a.camPitch, b.camPitch)
     };
+}
+
+/**
+ * @brief Rysuje napisy wyscigu na wierzchu sceny.
+ */
+void GLWidget::drawHud()
+{
+    glDisable(GL_LIGHTING);
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_ALPHA_TEST);
+    glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+
+    QPainter painter(this);
+    race.draw(painter, rect());
+    painter.end();
+
+    glEnable(GL_ALPHA_TEST);
+    glEnable(GL_DEPTH_TEST);
+    glEnable(GL_LIGHTING);
+}
+
+/**
+ * @brief Zaczyna wyscig od nowa (klawisz R): traktor wraca na start, beczki na swoje miejsca, czas sie zeruje.
+ */
+void GLWidget::restartRace()
+{
+    race.reset();
+    barrels.reset();
+    xPos = safeX = lastRoadX = 25.0f;
+    zPos = safeZ = lastRoadZ = 212.0f;
+    tractorYaw = safeYaw = lastRoadYaw = cameraYaw = 90.0f;
+    currentSpeed = velX = velZ = wheelTurnRot = 0.0f;
+    returnTick = 0;
+    roadTicks = 0;
+    updateGround();
+    updateCamera();
+    previousPose = currentPose(); // bez plynnego przejazdu kamery przez pol mapy
 }
 
 /**
@@ -473,6 +513,10 @@ void GLWidget::keyPressEvent(QKeyEvent* event)
         if (!event->isAutoRepeat()) fpvView = !fpvView;
         break;
 
+    case Qt::Key_R:
+        if (!event->isAutoRepeat()) restartRace();
+        break;
+
     // reset
     case Qt::Key_Home:
         xRot = 0.0f;
@@ -641,8 +685,15 @@ void GLWidget::updateTractor()
     const float oldZ = zPos;
     const float oldYaw = tractorYaw;
 
-    if (isPressed(Qt::Key_W)) currentSpeed += driveSpeed;
-    if (isPressed(Qt::Key_S)) currentSpeed -= driveSpeed;
+    if (race.isFinished())
+    {
+        currentSpeed *= 0.97f; // po mecie traktor sam sie zatrzymuje
+    }
+    else
+    {
+        if (isPressed(Qt::Key_W)) currentSpeed += driveSpeed;
+        if (isPressed(Qt::Key_S)) currentSpeed -= driveSpeed;
+    }
 
     currentSpeed *= 1.0f - (onRoad ? friction : frictionGrass);
 

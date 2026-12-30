@@ -82,6 +82,26 @@ void Barrels::build(const std::vector<Mesh>& meshes, const Terrain& terrain)
         {-55.0f, 214.0f}, {-148.0f, 108.0f}, {-22.0f, 38.0f}, {127.0f, 15.0f}, {215.0f, 100.0f}, {-191.0f, -95.0f}
     };
     for (const auto& p : onRoad) barrels.push_back({0, p[0], p[1]});
+
+    for (auto& b : barrels)
+    {
+        b.startX = b.x;
+        b.startZ = b.z;
+    }
+}
+
+/**
+ * @brief Ustawia beczki z powrotem na miejsca i zatrzymuje je.
+ */
+void Barrels::reset()
+{
+    for (auto& b : barrels)
+    {
+        b.x = b.startX;
+        b.z = b.startZ;
+        b.velX = 0.0f;
+        b.velZ = 0.0f;
+    }
 }
 
 /**
