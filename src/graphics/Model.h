@@ -23,5 +23,6 @@ public:
 
     bool loadModel(const std::string& path);
     void draw() const;
+    [[nodiscard]] const std::vector<Mesh>& getMeshes() const { return meshes; }
     void drawParts(const std::vector<std::string>& names, bool onList) const;
 };

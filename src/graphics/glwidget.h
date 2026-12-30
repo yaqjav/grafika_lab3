@@ -8,6 +8,8 @@ include glwidget */
 #include <QSet>
 
 #include "Model.h"
+#include "Terrain.h"
+#include "audio/Sound.h"
 #include "./graphics/Mesh.h"
 
 class QKeyEvent;
@@ -41,6 +43,7 @@ private:
     void drawDebugOverlay();
     void updateCamera();
     void updateTractor();
+    void updateGround();
     void gameLoop();
     void drawWindmill();
     void drawFrontWheel(const std::vector<std::string>& parts, float pz);
@@ -53,6 +56,8 @@ private:
     // ===== modele =====
     Model tractorModel;
     Model worldModel;
+    Terrain terrain; ///< wysokosc ziemi i droga, liczone z modelu swiata
+    Sound sound; ///< dzwiek silnika
 
     // ===== petla gry i sterowanie =====
     QTimer gameTimer; ///< budzi petle co 1 ms, o liczbie tikow decyduje zegar
@@ -76,10 +81,18 @@ private:
 
     // ===== traktor: predkosc =====
     float currentSpeed = 0.0f; ///< v, aktualna predkosc w jednostkach na tik
-    float driveSpeed = 0.00385f; ///< przyspieszenie od W i S na tik
-    float friction = 0.0067f; ///< wspolczynnik tarcia µ
+    float driveSpeed = 0.00255f; ///< przyspieszenie od W i S na tik
+    float friction = 0.0067f; ///< wspolczynnik tarcia µ na drodze
+    float frictionGrass = 0.02f; ///< tarcie poza droga, wieksze, wiec traktor jest tam wolniejszy
     float maxSpeed = 3.0f;
     cf turnFriction = 0.0023f; ///< dodatkowe tarcie przy pelnym skrecie, wiecej = mocniej hamuje w zakrecie
+
+    // ===== traktor: ulozenie na ziemi =====
+    bool onRoad = false; ///< czy tylna os jest na drodze
+    float tractorPitch = 0.0f; ///< pochylenie przod/tyl w stopniach, dodatnie to przod w gorze
+    float tractorRoll = 0.0f; ///< przechyl na bok w stopniach, dodatni to prawa strona nizej
+    cf wheelBottom = 0.124f; ///< Y spodu kol w modelu, ten punkt ma dotykac ziemi
+    cf halfTrack = 0.95f; ///< polowa rozstawu kol, do liczenia przechylu
 
     // ===== traktor: poslizg =====
     float velX = 0.0f; ///< prawdziwa predkosc po X, przy poslizgu spoznia sie za kierunkiem traktora

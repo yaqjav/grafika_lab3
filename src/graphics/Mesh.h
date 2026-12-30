@@ -14,6 +14,7 @@ class Mesh
 {
 public:
     std::string name;
+    std::string material; ///< nazwa materialu z pliku .mtl
     VecVrtx vertices;
     VecUI indices;
     VecTxt textures;

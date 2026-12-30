@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.19)
 project(grafika_lab3 LANGUAGES CXX)
 
-find_package(Qt6 REQUIRED COMPONENTS Widgets OpenGL OpenGLWidgets)
+find_package(Qt6 REQUIRED COMPONENTS Widgets OpenGL OpenGLWidgets Multimedia)
 
 find_package(OpenGL REQUIRED)
 list(APPEND CMAKE_PREFIX_PATH "C:/libs/assimp")
@@ -21,6 +21,10 @@ qt_add_executable(grafika_lab3
         src/graphics/GraphStructs.h
         src/graphics/Model.cpp
         src/graphics/Model.h
+        src/graphics/Terrain.cpp
+        src/graphics/Terrain.h
+        src/audio/Sound.cpp
+        src/audio/Sound.h
 )
 
 target_compile_features(grafika_lab3 PRIVATE cxx_std_17)
@@ -38,6 +42,7 @@ target_link_libraries(grafika_lab3
         Qt6::Widgets
         Qt6::OpenGL
         Qt6::OpenGLWidgets
+        Qt6::Multimedia
         OpenGL::GL
         OpenGL::GLU
         assimp::assimp

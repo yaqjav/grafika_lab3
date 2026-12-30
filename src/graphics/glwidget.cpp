@@ -30,6 +30,7 @@ GLWidget::GLWidget(QWidget* parent) : QOpenGLWidget(parent)
     frameClock.start();
     fpsClock.start();
     gameTimer.start(1);
+    sound.start();
 }
 
 /**
@@ -54,7 +55,12 @@ void GLWidget::gameLoop()
         accumulatorNs -= tickNs;
         moved = true;
     }
-    if (moved) update();
+    if (moved)
+    {
+        const float topSpeed = driveSpeed * (1.0f - friction) / friction;
+        sound.setEngine(std::abs(currentSpeed) / topSpeed);
+        update();
+    }
 }
 
 /**
@@ -93,6 +99,8 @@ void GLWidget::initializeGL()
     const auto pathWorld = std::string("../assets/farm/farm.obj");
     if (const bool success = worldModel.loadModel(pathWorld); !success)
         QMessageBox::critical(this, "Error", "Nie udalo sie odczytac pliku swiata.");
+    terrain.build(worldModel.getMeshes());
+    updateGround();
 }
 
 /**
@@ -178,9 +186,11 @@ void GLWidget::drawScene()
 
     glPushMatrix();
     // traktorek
-    glTranslatef(xPos, yPos, zPos);
+    glTranslatef(xPos, yPos + wheelBottom, zPos); // punkt styku tylnych kol z ziemia
     glRotatef(tractorYaw + modelYawOffset, 0, 1, 0);
-    glTranslatef(-rearAxleX, 0.0f, 0.0f); // tylna os trafia w (xPos, zPos)
+    glRotatef(tractorPitch, 0, 0, 1); // przod modelu to +X
+    glRotatef(tractorRoll, 1, 0, 0);
+    glTranslatef(-rearAxleX, -wheelBottom, 0.0f); // tylna os trafia w (xPos, zPos)
     const std::vector<std::string> leftWheel = {
         "Piasta",
         "Alus",
@@ -278,7 +288,7 @@ void GLWidget::drawDebugOverlay()
                              "Camera Rot: Yaw=%7  Pitch=%8\n"
                              "FOV: %9 | Aspect: %10 | Wireframe: %11\n"
                              "Model Pos: X=%12 Y=%13 Z=%14 | turnRot=%15 | speed=%16\n"
-                             "FPS: %17"
+                             "FPS: %17 | podloze: %18"
                          )
                          .arg(xRot, 0, 'f', 1)
                          .arg(yRot, 0, 'f', 1)
@@ -296,7 +306,8 @@ void GLWidget::drawDebugOverlay()
                          .arg(zPos, 0, 'f', 1)
                          .arg(wheelTurnRot, 0, 'f', 1)
                          .arg(currentSpeed, 0, 'f', 3)
-                         .arg(fps);
+                         .arg(fps)
+                         .arg(onRoad ? "droga" : "trawa");
 
 
     painter.drawText(rect().adjusted(12, 12, -12, -12), Qt::AlignLeft | Qt::AlignTop, text);
@@ -479,7 +490,7 @@ void GLWidget::updateCamera()
         cameraZ = zPos - std::cos(rad) * ahead;
         cameraY = yPos + fpvModelY;
         cameraYaw = tractorYaw;
-        cameraPitch = fpvPitch;
+        cameraPitch = fpvPitch + tractorPitch;
         return;
     }
 
@@ -516,7 +527,7 @@ void GLWidget::updateTractor()
     if (isPressed(Qt::Key_W)) currentSpeed += driveSpeed;
     if (isPressed(Qt::Key_S)) currentSpeed -= driveSpeed;
 
-    currentSpeed *= (1.0f - friction);
+    currentSpeed *= 1.0f - (onRoad ? friction : frictionGrass);
 
     // im szybciej, tym mniejszy dozwolony skret: liniowo od maxSteerAngle do maxSteerAtTopSpeed
     const float topSpeed = driveSpeed * (1.0f - friction) / friction;
@@ -566,6 +577,33 @@ void GLWidget::updateTractor()
     zPos += velZ;
 
     wheelRotation += static_cast<float>(currentSpeed / frontWheelRadius * 180.0f / M_PI);
+
+    updateGround();
+}
+
+/**
+ * @brief Stawia traktor na ziemi i pochyla go zgodnie ze zboczem.
+ *
+ * Wysokosc bierzemy pod tylna osia. Pochylenie wynika z roznicy wysokosci miedzy przednia i tylna osia, a przechyl z
+ * roznicy miedzy lewym i prawym kolem. Tu tez sprawdzamy, czy traktor jest na drodze.
+ */
+void GLWidget::updateGround()
+{
+    const float yawRad = static_cast<float>(tractorYaw * M_PI) / 180.0f;
+    const float forwardX = -std::sin(yawRad);
+    const float forwardZ = -std::cos(yawRad);
+    const float rightX = -forwardZ;
+    const float rightZ = forwardX;
+
+    const float rear = terrain.height(xPos, zPos, yPos + wheelBottom);
+    const float front = terrain.height(xPos + forwardX * wheelBase, zPos + forwardZ * wheelBase, rear);
+    const float left = terrain.height(xPos - rightX * halfTrack, zPos - rightZ * halfTrack, rear);
+    const float right = terrain.height(xPos + rightX * halfTrack, zPos + rightZ * halfTrack, rear);
+
+    yPos = rear - wheelBottom;
+    tractorPitch = static_cast<float>(std::atan2(front - rear, wheelBase) * 180.0 / M_PI);
+    tractorRoll = static_cast<float>(std::atan2(left - right, 2.0f * halfTrack) * 180.0 / M_PI);
+    onRoad = terrain.isRoad(xPos, zPos);
 }
 
 /**

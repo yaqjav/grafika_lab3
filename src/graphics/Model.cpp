@@ -261,10 +261,12 @@ Mesh Model::processMesh(aiMesh* mesh, const aiScene* scene)
 
     QVector3D diffuseColor(0.8f, 0.8f, 0.8f);
     GLuint texId = 0;
+    std::string materialName;
 
     if (mesh->mMaterialIndex >= 0)
     {
         aiMaterial* mat = scene->mMaterials[mesh->mMaterialIndex];
+        materialName = mat->GetName().C_Str();
         aiColor3D kd(0.8f, 0.8f, 0.8f);
         if (mat->Get(AI_MATKEY_COLOR_DIFFUSE, kd) == AI_SUCCESS)
         {
@@ -289,5 +291,6 @@ Mesh Model::processMesh(aiMesh* mesh, const aiScene* scene)
     Mesh result(vertices, indices, textures);
     result.diffuseColor = diffuseColor;
     result.textureID = texId;
+    result.material = materialName;
     return result;
 }
