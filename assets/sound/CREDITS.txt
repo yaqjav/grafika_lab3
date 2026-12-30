@@ -1,2 +1,5 @@
 engine.wav: fragment nagrania "Deutz-Tractor-Engine-1972" autor Erdie, https://freesound.org/s/34372/
 licencja CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Zmiany: wycieta petla, filtr, mono 22050 Hz.
+
+cheer.mp3: "Sound Effect" autor DRAGON-STUDIO z Pixabay (licencja Pixabay Content License),
+https://pixabay.com/users/dragon-studio-38165424/
