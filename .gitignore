@@ -100,3 +100,11 @@ install_manifest.txt
 compile_commands.json
 CTestTestfile.cmake
 Testing/
+
+# Game data
+!assets/c330.obj
+!assets/border.obj
+!assets/farm/farm.obj
+!assets/cow/cow.obj
+!assets/puchar/puchar_soltysa.obj
+/wyniki.txt
