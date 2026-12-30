@@ -23,4 +23,5 @@ public:
 
     bool loadModel(const std::string& path);
     void draw() const;
+    void drawParts(const std::vector<std::string>& names, bool onList) const;
 };
