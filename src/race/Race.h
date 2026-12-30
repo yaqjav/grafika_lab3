@@ -15,14 +15,28 @@ class QRect;
 class Race
 {
 public:
+    Race();
     void reset();
+    void addResult(const QString& name);
+    [[nodiscard]] int total() const { return totalTicks; }
+    static QString format(int ticks);
     void tick(bool throttle);
     void check(float oldX, float x, float z);
     void draw(QPainter& painter, const QRect& area) const;
     [[nodiscard]] bool isFinished() const { return finished; }
 
 private:
-    static QString format(int ticks);
+    /// jeden zapisany wynik
+    struct Result
+    {
+        int ticks; ///< czas calego wyscigu
+        int bestLap; ///< najlepsze okrazenie w tym wyscigu
+        QString name;
+    };
+
+    void keep(const Result& result);
+
+    static constexpr const char* file = "../wyniki.txt"; ///< w folderze projektu, zeby przetrwal przebudowe
 
     /// niewidzialne kolko na drodze
     struct Checkpoint
@@ -53,5 +67,6 @@ private:
     bool started = false; ///< czas rusza z pierwszym gazem
     bool finished = false;
     std::vector<int> lapTimes; ///< czasy ukonczonych okrazen w tym wyscigu
-    std::vector<int> best; ///< piec najlepszych czasow od uruchomienia gry
+    std::vector<Result> best; ///< piec najlepszych wynikow, zapisywane do pliku
+    int recordLap = 0; ///< najlepsze okrazenie, 0 to jeszcze brak
 };
