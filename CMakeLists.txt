@@ -25,6 +25,10 @@ qt_add_executable(grafika_lab3
         src/graphics/Terrain.h
         src/audio/Sound.cpp
         src/audio/Sound.h
+        src/physics/Collision.cpp
+        src/physics/Collision.h
+        src/physics/Barrels.cpp
+        src/physics/Barrels.h
 )
 
 target_compile_features(grafika_lab3 PRIVATE cxx_std_17)

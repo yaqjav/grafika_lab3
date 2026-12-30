@@ -155,6 +155,27 @@ bool Model::loadModel(const std::string& path)
 }
 
 /**
+ * @brief Wyjmuje z modelu meshe o podanym materiale, zeby mozna bylo ruszac nimi osobno.
+ *
+ * @param material nazwa materialu z pliku .mtl
+ * @return wyjete meshe, model juz ich nie rysuje
+ */
+std::vector<Mesh> Model::takeMeshes(const std::string& material)
+{
+    std::vector<Mesh> taken;
+    for (auto it = meshes.begin(); it != meshes.end();)
+    {
+        if (it->material == material)
+        {
+            taken.push_back(*it);
+            it = meshes.erase(it);
+        }
+        else ++it;
+    }
+    return taken;
+}
+
+/**
  * @brief Rysuje wszystkie meshe modelu jeden po drugim.
  */
 void Model::draw() const

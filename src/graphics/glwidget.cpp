@@ -100,6 +100,8 @@ void GLWidget::initializeGL()
     if (const bool success = worldModel.loadModel(pathWorld); !success)
         QMessageBox::critical(this, "Error", "Nie udalo sie odczytac pliku swiata.");
     terrain.build(worldModel.getMeshes());
+    walls.build(worldModel.getMeshes(), terrain);
+    barrels.build(worldModel.takeMeshes("farm_Tex_0017_0"), terrain); // beczki rysujemy osobno
     updateGround();
 }
 
@@ -183,6 +185,7 @@ void GLWidget::drawScene()
     worldModel.drawParts({"sky"}, true);  // samo niebo
     glEnable(GL_LIGHTING);
     drawWindmill();
+    barrels.draw(terrain);
 
     glPushMatrix();
     // traktorek
@@ -524,6 +527,10 @@ void GLWidget::updateCamera()
  */
 void GLWidget::updateTractor()
 {
+    const float oldX = xPos;
+    const float oldZ = zPos;
+    const float oldYaw = tractorYaw;
+
     if (isPressed(Qt::Key_W)) currentSpeed += driveSpeed;
     if (isPressed(Qt::Key_S)) currentSpeed -= driveSpeed;
 
@@ -575,10 +582,52 @@ void GLWidget::updateTractor()
     velZ += (-std::cos(yawRad) * currentSpeed - velZ) * grip;
     xPos += velX;
     zPos += velZ;
+    collide(oldX, oldZ, oldYaw);
 
     wheelRotation += static_cast<float>(currentSpeed / frontWheelRadius * 180.0f / M_PI);
 
     updateGround();
+}
+
+/**
+ * @brief Sprawdza po ruchu, czy traktor w cos uderzyl.
+ *
+ * Traktor przyblizamy dwoma okregami, nad tylna i nad przednia osia. Sciana lub plot cofaja caly ruch i zeruja
+ * predkosc. Beczka zabiera czesc pedu i odjezdza.
+ *
+ * @param oldX pozycja przed ruchem, os X
+ * @param oldZ pozycja przed ruchem, os Z
+ * @param oldYaw kierunek przed ruchem
+ */
+void GLWidget::collide(const float oldX, const float oldZ, const float oldYaw)
+{
+    const float oldRad = static_cast<float>(oldYaw * M_PI) / 180.0f;
+    const float yawRad = static_cast<float>(tractorYaw * M_PI) / 180.0f;
+    const float oldFrontX = oldX - std::sin(oldRad) * wheelBase;
+    const float oldFrontZ = oldZ - std::cos(oldRad) * wheelBase;
+    float frontX = xPos - std::sin(yawRad) * wheelBase;
+    float frontZ = zPos - std::cos(yawRad) * wheelBase;
+
+    if (walls.hits(oldX, oldZ, xPos, zPos, rearBodyRadius)
+        || walls.hits(oldFrontX, oldFrontZ, frontX, frontZ, frontBodyRadius))
+    {
+        xPos = oldX;
+        zPos = oldZ;
+        tractorYaw = oldYaw;
+        currentSpeed = 0.0f;
+        velX = 0.0f;
+        velZ = 0.0f;
+        frontX = oldFrontX;
+        frontZ = oldFrontZ;
+    }
+
+    const float beforeX = velX;
+    const float beforeZ = velZ;
+    barrels.hit(xPos, zPos, rearBodyRadius, velX, velZ);
+    barrels.hit(frontX, frontZ, frontBodyRadius, velX, velZ);
+    // to, co beczka zabrala prawdziwej predkosci, odejmujemy tez od predkosci z silnika
+    currentSpeed += (velX - beforeX) * -std::sin(yawRad) + (velZ - beforeZ) * -std::cos(yawRad);
+    barrels.update(walls);
 }
 
 /**

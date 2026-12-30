@@ -10,6 +10,8 @@ include glwidget */
 #include "Model.h"
 #include "Terrain.h"
 #include "audio/Sound.h"
+#include "physics/Barrels.h"
+#include "physics/Collision.h"
 #include "./graphics/Mesh.h"
 
 class QKeyEvent;
@@ -43,6 +45,7 @@ private:
     void drawDebugOverlay();
     void updateCamera();
     void updateTractor();
+    void collide(float oldX, float oldZ, float oldYaw);
     void updateGround();
     void gameLoop();
     void drawWindmill();
@@ -58,6 +61,8 @@ private:
     Model worldModel;
     Terrain terrain; ///< wysokosc ziemi i droga, liczone z modelu swiata
     Sound sound; ///< dzwiek silnika
+    Collision walls; ///< sciany i ploty
+    Barrels barrels; ///< beczki do przepychania
 
     // ===== petla gry i sterowanie =====
     QTimer gameTimer; ///< budzi petle co 1 ms, o liczbie tikow decyduje zegar
@@ -102,6 +107,10 @@ private:
     cf gripNormal = 0.15f; ///< przyczepnosc ponizej progu, praktycznie bez poslizgu
     cf gripSlide = 0.015f; ///< przyczepnosc przy maksymalnej predkosci, im mniej tym slizej
     cf slideUndersteer = 0.5f; ///< o ile slabiej traktor skreca przy pelnym poslizgu, 0.5 = o polowe
+
+    // ===== traktor: kolizje, dwa okregi nad osiami =====
+    cf rearBodyRadius = 1.3f;
+    cf frontBodyRadius = 1.0f;
 
     // ===== traktor: skret =====
     float wheelTurnRot = 0.0f; ///< delta, kat skretu kol w stopniach, od -35 do 35

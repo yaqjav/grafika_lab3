@@ -22,6 +22,7 @@ public:
     explicit Model(const std::string& path) { loadModel(path); }
 
     bool loadModel(const std::string& path);
+    std::vector<Mesh> takeMeshes(const std::string& material);
     void draw() const;
     [[nodiscard]] const std::vector<Mesh>& getMeshes() const { return meshes; }
     void drawParts(const std::vector<std::string>& names, bool onList) const;
