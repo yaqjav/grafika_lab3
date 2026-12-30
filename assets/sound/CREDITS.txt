@@ -1,0 +1,2 @@
+engine.wav: fragment nagrania "Deutz-Tractor-Engine-1972" autor Erdie, https://freesound.org/s/34372/
+licencja CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Zmiany: wycieta petla, filtr, mono 22050 Hz.
