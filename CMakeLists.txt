@@ -31,6 +31,8 @@ qt_add_executable(grafika_lab3
         src/physics/Barrels.h
         src/race/Race.cpp
         src/race/Race.h
+        src/race/Finale.cpp
+        src/race/Finale.h
 )
 
 target_compile_features(grafika_lab3 PRIVATE cxx_std_17)

@@ -53,6 +53,9 @@ void GLWidget::gameLoop()
         updateTractor();
         race.tick(isPressed(Qt::Key_W));
         if (returnTick == 0) race.check(previousPose.x, xPos, zPos);
+        const bool stopped = race.isFinished() && returnTick == 0 && std::abs(currentSpeed) < 0.01f;
+        finale.tick(stopped, xPos, yPos + wheelBottom, zPos, tractorYaw, terrain);
+        if (finale.justRisen()) sound.playCheer();
         updateCamera(); // po ruchu traktora, zeby kamera nie spozniala sie o tik
         windmillAngle = std::fmod(windmillAngle + windmillSpeed, 360.0f);
         accumulatorNs -= tickNs;
@@ -114,6 +117,8 @@ void GLWidget::initializeGL()
         QMessageBox::critical(this, "Error", "Nie udalo sie odczytac pliku granicy.");
     border.build(borderModel.getMeshes(), terrain, true);
     barrels.build(worldModel.takeMeshes("farm_Tex_0017_0"), terrain); // beczki rysujemy osobno
+    if (!finale.load())
+        QMessageBox::critical(this, "Error", "Nie udalo sie odczytac pucharu albo krowy.");
     updateGround();
     previousPose = currentPose();
 }
@@ -160,6 +165,7 @@ void GLWidget::paintGL()
     glRotatef(-cameraPitch, 1.0f, 0.0f, 0.0f);
     glRotatef(-cameraYaw, 0.0f, 1.0f, 0.0f);
     glTranslatef(-cameraX, -cameraY, -cameraZ);
+    glTranslatef(finale.shake(0.9f), finale.shake(1.3f), 0.0f); // trzesienie mapy, gdy wyjezdza puchar
 
     constexpr GLfloat lightDirection[] = {1.0f, 1.0f, 2.0f, 0.0f};
     glLightfv(GL_LIGHT0, GL_POSITION, lightDirection);
@@ -259,6 +265,7 @@ void GLWidget::drawHud()
 
     QPainter painter(this);
     race.draw(painter, rect());
+    finale.drawText(painter, rect(), race);
     painter.end();
 
     glEnable(GL_ALPHA_TEST);
@@ -272,6 +279,8 @@ void GLWidget::drawHud()
 void GLWidget::restartRace()
 {
     race.reset();
+    finale.reset();
+    sound.stopCheer();
     barrels.reset();
     xPos = safeX = lastRoadX = 25.0f;
     zPos = safeZ = lastRoadZ = 212.0f;
@@ -330,6 +339,7 @@ void GLWidget::drawScene()
     glEnable(GL_LIGHTING);
     drawWindmill();
     barrels.draw(terrain);
+    finale.draw();
 
     glPushMatrix();
     // traktorek
@@ -474,6 +484,11 @@ void GLWidget::drawDebugOverlay()
  */
 void GLWidget::keyPressEvent(QKeyEvent* event)
 {
+    if (finale.keyPress(event, race))
+    {
+        pressedKeys.clear();
+        return;
+    }
     pressedKeys.insert(event->key());
 
     switch (event->key())
@@ -633,7 +648,9 @@ void GLWidget::updateCamera()
 {
     if (noclip) return;
 
-    if (fpvView)
+    const bool ending = finale.isActive(); // po mecie kamera patrzy z gory na puchar
+
+    if (fpvView && !ending)
     {
         const float rad = static_cast<float>(tractorYaw * M_PI) / 180.0f;
         const float ahead = fpvModelX - rearAxleX; // ile przed tylna osia
@@ -659,7 +676,7 @@ void GLWidget::updateCamera()
     cameraYaw += std::remainder(tractorYaw + viewOffset - cameraYaw, 360.0f) * camFollow;
 
     const float yawRad = static_cast<float>(cameraYaw * M_PI) / 180.0f;
-    const CamPreset& preset = camPresets[camPreset];
+    const CamPreset preset = ending ? CamPreset{14.0f, 9.0f, -10.0f} : camPresets[camPreset];
     cameraX = xPos + std::sin(yawRad) * preset.distance;
     cameraZ = zPos + std::cos(yawRad) * preset.distance;
     cameraY = yPos + preset.height;

@@ -12,6 +12,7 @@ include glwidget */
 #include "audio/Sound.h"
 #include "physics/Barrels.h"
 #include "physics/Collision.h"
+#include "race/Finale.h"
 #include "race/Race.h"
 #include "./graphics/Mesh.h"
 
@@ -79,6 +80,7 @@ private:
     Collision walls; ///< sciany i ploty
     Barrels barrels; ///< beczki do przepychania
     Race race; ///< okrazenia, czasy i napisy na ekranie
+    Finale finale; ///< puchar i krowy po mecie
     Collision border; ///< niewidzialna granica trasy z oryginalnej mapy
 
     // ===== petla gry i sterowanie =====
